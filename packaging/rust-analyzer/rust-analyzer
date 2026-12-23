@@ -1,0 +1,6 @@
+# rust-analyzer, as its makers build it for Linux on x86-64. scripts/bundle fetches
+# this exact file; the IDE uses it when the computer has none of its own.
+version=2026-12-21
+url=https://github.com/rust-lang/rust-analyzer/releases/download/2026-12-21/rust-analyzer-x86_64-unknown-linux-gnu.gz
+# Of the .gz, as the release page gives it.
+sha256=bd94a6cf8f3487179a19b5d3f398670ea21054b0e27c75ca69fae6f2dbd6c84c

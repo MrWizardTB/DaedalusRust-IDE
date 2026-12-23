@@ -1,0 +1,94 @@
+#!/usr/bin/env bash
+# Makes dist/daedalus-rust-VERSION-linux-x64.tar.gz and .deb from the release
+# build. scripts/bundle brings rust-analyzer and llama.cpp's server. Rust itself
+# is not in it: rustup.rs installs it. Older packages are in releases/.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+lib=../.build/lib
+scripts/bundle
+program=../.build/release/daedalus-rust
+[ -x "$program" ] || { echo "First: scripts/cargo-safe build --release" >&2; exit 1; }
+
+app=dist/daedalus-rust
+rm -rf dist; mkdir -p "$app/bin" "$app/lib" "$app/share" "$app/licenses"
+cp "$program" "$app/bin/"
+mkdir -p "$app/lib/rust-analyzer" && cp "$lib/rust-analyzer/rust-analyzer" "$app/lib/rust-analyzer/"
+cp -rP "$lib/llama" "$app/lib/llama" && mv "$app/lib/llama/LICENSE" "$app/licenses/llama.cpp-MIT.txt"
+cp packaging/rust-analyzer/LICENSE-MIT "$app/licenses/rust-analyzer-MIT.txt"
+cp packaging/rust-analyzer/LICENSE-APACHE "$app/licenses/rust-analyzer-Apache-2.0.txt"
+cp LICENSE "$app/licenses/daedalus-rust.txt"
+packaging/licenses "$app/licenses/others.txt"
+cp ../DaedalusPlatform/assets/fonts/*.txt "$app/licenses/"
+cp ../DaedalusPlatform/crates/daedalus-ai/NOTICE.txt "$app/licenses/daedalus-ai.txt"
+cat >"$app/lib/bundled.toml" <<T
+# What comes with the IDE. It looks for this file to find the folder.
+rust-analyzer = "$(. packaging/rust-analyzer/rust-analyzer && echo "$version")"
+llama = "$(. packaging/llama/llama && echo "$version")"
+T
+cp brand/rust.svg "$app/share/daedalus-rust.svg"
+cat >"$app/share/daedalus-rust.desktop" <<T
+[Desktop Entry]
+Type=Application
+Name=Daedalus Rust
+GenericName=Rust IDE
+Comment=For Rust: Cargo, rust-analyzer, tests and the debugger
+Exec=daedalus-rust %f
+Icon=daedalus-rust
+Terminal=false
+Categories=Development;IDE;
+MimeType=inode/directory;text/rust;text/x-rust;
+StartupWMClass=daedalus-rust
+T
+cat >"$app/install.sh" <<'T'
+#!/bin/sh
+# Installs for you only, in ~/.local. "install.sh --remove" takes it away.
+set -eu
+here=$(cd "$(dirname "$0")" && pwd)
+to=$HOME/.local/lib/daedalus-rust-1
+apps=$HOME/.local/share/applications
+icons=$HOME/.local/share/icons/hicolor/scalable/apps
+rm -rf "$to"; rm -f "$HOME/.local/bin/daedalus-rust" "$apps/daedalus-rust.desktop" "$icons/daedalus-rust.svg"
+[ "${1:-}" = --remove ] && { echo "Removed. Your settings are kept."; exit 0; }
+mkdir -p "$to" "$HOME/.local/bin" "$apps" "$icons"
+cp -r "$here/bin" "$here/lib" "$here/licenses" "$to/"
+ln -s "$to/bin/daedalus-rust" "$HOME/.local/bin/daedalus-rust"
+sed "s|^Exec=.*|Exec=\"$to/bin/daedalus-rust\" %f|" "$here/share/daedalus-rust.desktop" >"$apps/daedalus-rust.desktop"
+cp "$here/share/daedalus-rust.svg" "$icons/"
+echo "Daedalus Rust is installed. Start it from your apps, or with: daedalus-rust"
+T
+chmod +x "$app/install.sh"
+
+name=daedalus-rust-$version-linux-x64
+deb=dist/deb; opt=$deb/opt/daedalus-rust
+mkdir -p "$opt" "$deb/DEBIAN" "$deb/usr/bin" "$deb/usr/share/applications" "$deb/usr/share/icons/hicolor/scalable/apps"
+cp -r "$app/bin" "$app/lib" "$app/licenses" "$opt/"
+ln -s /opt/daedalus-rust/bin/daedalus-rust "$deb/usr/bin/daedalus-rust"
+cp "$app/share/daedalus-rust.desktop" "$deb/usr/share/applications/"
+cp "$app/share/daedalus-rust.svg" "$deb/usr/share/icons/hicolor/scalable/apps/"
+# The newest glibc any packed program asks for, so an older system refuses the
+# package instead of failing when it starts. (objdump fails on scripts; that is fine.)
+glibc=$(find "$app/bin" "$app/lib" -type f -perm -u+x -exec objdump -T {} + 2>/dev/null |
+  grep -o 'GLIBC_[0-9.]*' | sed 's/GLIBC_//' | sort -V | tail -1 || true)
+[ -n "$glibc" ] || { echo "packaging/linux: could not read the glibc version (objdump?)" >&2; exit 1; }
+cat >"$deb/DEBIAN/control" <<T
+Package: daedalus-rust
+Version: $version
+Architecture: amd64
+Maintainer: daedalus <daedalus@localhost>
+Installed-Size: $(du -sk "$opt" | cut -f1)
+Depends: libc6 (>= $glibc), libgcc-s1, libstdc++6, libgomp1, libssl3 | libssl3t64, zlib1g, xdg-utils
+Recommends: git, gdb (>= 14), curl
+Suggests: rustup
+Section: devel
+Priority: optional
+Description: Daedalus Rust, an IDE for Rust
+ Cargo, rust-analyzer, tests and the debugger. Rust itself comes from rustup.rs.
+T
+chmod -R u+rwX,go+rX,go-w dist
+tar -C dist -c daedalus-rust | gzip -6 >"dist/$name.tar.gz" &
+dpkg-deb --root-owner-group -Zxz -z3 --build "$deb" "dist/$name.deb" >/dev/null
+wait
+rm -rf "$deb"
+(cd dist && sha256sum "$name".* >SHA256SUMS)
+ls -lh dist

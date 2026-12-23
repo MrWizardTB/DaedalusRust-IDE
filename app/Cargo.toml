@@ -1,0 +1,19 @@
+[package]
+name = "daedalus-rust"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+description = "Daedalus Rust: an IDE for Rust"
+
+[dependencies]
+daedalus-ai.workspace = true
+daedalus-plugin-database.workspace = true
+daedalus-plugin-rust.workspace = true
+daedalus-ui.workspace = true
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+daedalus-ui.workspace = true

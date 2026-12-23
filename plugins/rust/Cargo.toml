@@ -1,0 +1,22 @@
+[package]
+name = "daedalus-plugin-rust"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+description = "Rust, Cargo, rust-analyzer, tests and the debugger for the Daedalus Platform"
+
+[dependencies]
+daedalus-ui.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+toml.workspace = true
+tree-sitter-bash.workspace = true
+tree-sitter-json.workspace = true
+tree-sitter-md.workspace = true
+tree-sitter-rust.workspace = true
+tree-sitter-toml-ng.workspace = true
+tree-sitter-yaml.workspace = true
+
+[lints]
+workspace = true
