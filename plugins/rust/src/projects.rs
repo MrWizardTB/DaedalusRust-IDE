@@ -9,7 +9,7 @@ use daedalus_ui::egui::{self, RichText, Ui};
 use daedalus_ui::ext::SettingsPage;
 use daedalus_ui::ide::Ide;
 use daedalus_ui::platform::env::Env;
-use daedalus_ui::platform::ext::{Generator, Launch, PackageManager, ProjectInfo, Template};
+use daedalus_ui::platform::ext::{Generator, Launch, PackageManager, ProjectInfo, Starter, Template};
 use daedalus_ui::platform::process;
 use daedalus_ui::theme;
 
@@ -23,9 +23,11 @@ pub fn managers() -> Vec<PackageManager> {
     }]
 }
 
+/// `cargo init`, with a name Cargo takes: "My App" would be refused.
 fn cargo_init(manager: &str, name: &str, kind: &str) -> Option<Vec<String>> {
+    let name = crate_name(name);
     (manager == "cargo").then(|| {
-        ["init", kind, "--vcs", "none", "--name", name]
+        ["init", kind, "--vcs", "none", "--name", &name]
             .iter()
             .map(|s| (*s).to_string())
             .collect()
@@ -41,7 +43,12 @@ pub fn generators() -> Vec<Generator> {
             icon: "rust",
             site: "https://doc.rust-lang.org/cargo/getting-started/first-steps.html",
             command: |m, n| cargo_init(m, n, "--bin"),
-            starter: None,
+            starter: Some(Starter {
+                about: "Cargo.toml, src/main.rs and .gitignore, as cargo new writes them",
+                generator: "cargo init, which writes no .gitignore here",
+                files: |i, _| binary(i),
+                open: "src/main.rs",
+            }),
             made: "Cargo.toml",
         },
         Generator {
@@ -51,7 +58,12 @@ pub fn generators() -> Vec<Generator> {
             icon: "rust",
             site: "https://doc.rust-lang.org/cargo/reference/cargo-targets.html#library",
             command: |m, n| cargo_init(m, n, "--lib"),
-            starter: None,
+            starter: Some(Starter {
+                about: "Cargo.toml, src/lib.rs with a test and .gitignore, as cargo new writes them",
+                generator: "cargo init, which writes no .gitignore here",
+                files: |i, _| library(i),
+                open: "src/lib.rs",
+            }),
             made: "Cargo.toml",
         },
     ]
@@ -107,6 +119,28 @@ fn readme(i: &ProjectInfo, how: &str) -> String {
 }
 
 const GITIGNORE: &str = "/target\n";
+
+fn binary(i: &ProjectInfo) -> Vec<(String, String)> {
+    vec![
+        ("Cargo.toml".into(), manifest(i, "")),
+        (
+            "src/main.rs".into(),
+            "fn main() {\n    println!(\"Hello, world!\");\n}\n".into(),
+        ),
+        (".gitignore".into(), GITIGNORE.into()),
+    ]
+}
+
+fn library(i: &ProjectInfo) -> Vec<(String, String)> {
+    vec![
+        ("Cargo.toml".into(), manifest(i, "")),
+        (
+            "src/lib.rs".into(),
+            "pub fn add(left: u64, right: u64) -> u64 {\n    left + right\n}\n\n#[cfg(test)]\nmod tests {\n    use super::*;\n\n    #[test]\n    fn it_works() {\n        let result = add(2, 2);\n        assert_eq!(result, 4);\n    }\n}\n".into(),
+        ),
+        (".gitignore".into(), GITIGNORE.into()),
+    ]
+}
 
 fn cli(i: &ProjectInfo) -> Vec<(String, String)> {
     let name = crate_name(&i.name);
@@ -449,11 +483,28 @@ mod tests {
     }
 
     #[test]
+    fn starters_write_what_they_open() {
+        let info = ProjectInfo::new("My App", "", "");
+        for g in generators() {
+            let st = g.starter.expect("each has a starter");
+            let files = (st.files)(&info, "cargo");
+            assert!(files.iter().any(|(p, _)| p == st.open), "{}", g.id);
+            assert!(files.iter().any(|(p, t)| p == ".gitignore" && t.contains("/target")));
+            let m: toml::Table = files[0].1.parse().unwrap();
+            assert_eq!(m["package"]["name"].as_str(), Some("my-app"));
+        }
+    }
+
+    #[test]
     fn cargo_init_only_with_cargo() {
         assert_eq!(cargo_init("npm", "x", "--bin"), None);
         assert_eq!(
             cargo_init("cargo", "x", "--lib").unwrap(),
             ["init", "--lib", "--vcs", "none", "--name", "x"]
+        );
+        assert_eq!(
+            cargo_init("cargo", "My App", "--bin").unwrap(),
+            ["init", "--bin", "--vcs", "none", "--name", "my-app"]
         );
     }
 }

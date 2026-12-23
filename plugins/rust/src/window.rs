@@ -19,8 +19,12 @@ use crate::runs;
 /// A crate a package depends on, as Cargo.toml says.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Dependency {
+    /// As the package calls it.
     pub name: String,
-    /// The version asked for; for a path, git or workspace one, where it comes from.
+    /// Its name on crates.io: another one when Cargo.toml renames it (`package = "…"`).
+    pub krate: String,
+    /// The version asked for; for a path or git one, where it comes from. One taken from
+    /// the workspace says so after its version.
     pub wanted: String,
     /// "", "dev" or "build".
     pub kind: &'static str,
@@ -28,46 +32,81 @@ pub struct Dependency {
     pub registry: bool,
 }
 
-/// The dependencies written in a package's Cargo.toml.
+/// What an entry of a dependency table asks for: the version (or where it comes from),
+/// whether it is from crates.io, and its name there when renamed.
+fn describe(v: &Value) -> Option<(String, bool, Option<String>)> {
+    match v {
+        Value::String(s) => Some((s.clone(), true, None)),
+        Value::Table(t) => {
+            let package = t.get("package").and_then(Value::as_str).map(str::to_string);
+            Some(if let Some(p) = t.get("path").and_then(Value::as_str) {
+                (format!("path {p}"), false, package)
+            } else if let Some(g) = t.get("git").and_then(Value::as_str) {
+                (format!("git {g}"), false, package)
+            } else {
+                let v = t.get("version").and_then(Value::as_str).unwrap_or("*");
+                (v.to_string(), t.get("registry").is_none(), package)
+            })
+        }
+        _ => None,
+    }
+}
+
+fn manifest(file: &std::path::Path) -> Option<toml::Table> {
+    std::fs::read_to_string(file).ok()?.parse().ok()
+}
+
+/// The dependencies written in a package's Cargo.toml, those for some targets only
+/// (`[target.'cfg(…)'.dependencies]`) too. One taken from the workspace
+/// (`workspace = true`) is read from the root's `[workspace.dependencies]`.
 pub fn dependencies(root: &std::path::Path, p: &Package) -> Vec<Dependency> {
-    let Some(m) = std::fs::read_to_string(root.join(&p.dir).join("Cargo.toml"))
-        .ok()
-        .and_then(|t| t.parse::<toml::Table>().ok())
-    else {
+    let Some(m) = manifest(&root.join(&p.dir).join("Cargo.toml")) else {
         return Vec::new();
     };
-    let mut out = Vec::new();
+    let shared = manifest(&root.join("Cargo.toml"));
+    let shared = shared
+        .as_ref()
+        .and_then(|r| r.get("workspace"))
+        .and_then(|w| w.get("dependencies"))
+        .and_then(Value::as_table);
+    // The package's own tables, then each target's.
+    let mut places: Vec<&toml::Table> = vec![&m];
+    if let Some(targets) = m.get("target").and_then(Value::as_table) {
+        places.extend(targets.values().filter_map(Value::as_table));
+    }
+    let mut out: Vec<Dependency> = Vec::new();
     for (table, kind) in [
         ("dependencies", ""),
         ("dev-dependencies", "dev"),
         ("build-dependencies", "build"),
     ] {
-        let Some(list) = m.get(table).and_then(Value::as_table) else {
-            continue;
-        };
-        for (name, v) in list {
-            let (wanted, registry) = match v {
-                Value::String(s) => (s.clone(), true),
-                Value::Table(t) => {
-                    if let Some(p) = t.get("path").and_then(Value::as_str) {
-                        (format!("path {p}"), false)
-                    } else if let Some(g) = t.get("git").and_then(Value::as_str) {
-                        (format!("git {g}"), false)
-                    } else if t.get("workspace").and_then(Value::as_bool) == Some(true) {
-                        ("workspace".into(), false)
-                    } else {
-                        let v = t.get("version").and_then(Value::as_str).unwrap_or("*");
-                        (v.to_string(), t.get("registry").is_none())
-                    }
-                }
-                _ => continue,
+        for place in &places {
+            let Some(list) = place.get(table).and_then(Value::as_table) else {
+                continue;
             };
-            out.push(Dependency {
-                name: name.clone(),
-                wanted,
-                kind,
-                registry,
-            });
+            for (name, v) in list {
+                let inherited = v.get("workspace").and_then(Value::as_bool) == Some(true);
+                let found = if inherited {
+                    shared.and_then(|s| s.get(name)).and_then(describe).map(|(w, r, k)| {
+                        // A rename can be in either place.
+                        let k = k.or_else(|| v.get("package").and_then(Value::as_str).map(str::to_string));
+                        (format!("{w} (workspace)"), r, k)
+                    })
+                } else {
+                    describe(v)
+                };
+                let (wanted, registry, krate) = found.unwrap_or_else(|| ("workspace".into(), false, None));
+                if out.iter().any(|d| d.name == *name && d.kind == kind) {
+                    continue;
+                }
+                out.push(Dependency {
+                    name: name.clone(),
+                    krate: krate.unwrap_or_else(|| name.clone()),
+                    wanted,
+                    kind,
+                    registry,
+                });
+            }
         }
     }
     out
@@ -426,8 +465,8 @@ impl ToolWindow for CargoWindow {
                                 p.dim,
                             );
                             let n = latest
-                                .get(&d.name)
-                                .filter(|l| crate::crates::leaves_out(&d.wanted, l))
+                                .get(&d.krate)
+                                .filter(|l| crate::crates::leaves_out(d.wanted.trim_end_matches(" (workspace)"), l))
                                 .cloned();
                             let right = match &n {
                                 Some(n) => {
@@ -469,17 +508,17 @@ impl ToolWindow for CargoWindow {
                                 (v.left() - r.left() - 72.0).max(0.0),
                             );
                             let resp = match &n {
-                                Some(n) => resp.on_hover_text(format!("{} wants {}; {n} is out", d.name, d.wanted)),
+                                Some(n) => resp.on_hover_text(format!("{} wants {}; {n} is out", d.krate, d.wanted)),
                                 None => resp,
                             };
                             resp.context_menu(|ui| {
                                 if d.registry && menu_item(ui, "globe", "Show on crates.io", "", true).clicked() {
-                                    ide.open_url(&format!("https://crates.io/crates/{}", d.name));
+                                    ide.open_url(&format!("https://crates.io/crates/{}", d.krate));
                                     ui.close();
                                 }
                                 if d.registry && menu_item(ui, "globe", "Documentation on docs.rs", "", true).clicked()
                                 {
-                                    ide.open_url(&format!("https://docs.rs/{}", d.name));
+                                    ide.open_url(&format!("https://docs.rs/{}", d.krate));
                                     ui.close();
                                 }
                             });
@@ -568,27 +607,35 @@ mod tests {
     #[test]
     fn reads_every_kind_of_dependency() {
         let root = std::env::temp_dir().join(format!("daedalus-rust-deps-{}", std::process::id()));
-        std::fs::create_dir_all(root.join("src")).unwrap();
+        std::fs::create_dir_all(root.join("app/src")).unwrap();
         std::fs::write(
             root.join("Cargo.toml"),
-            "[package]\nname = \"a\"\n\n[dependencies]\nserde = { version = \"1\", features = [\"derive\"] }\nlocal = { path = \"../local\" }\nanyhow = \"1.0.90\"\nshared = { workspace = true }\n\n[dev-dependencies]\ninsta = \"1\"\n",
+            "[workspace]\nmembers = [\"app\"]\n\n[workspace.dependencies]\nshared = \"2.1\"\nhttp = { version = \"0.4\", package = \"ureq\" }\n",
         )
         .unwrap();
-        std::fs::write(root.join("src/lib.rs"), "").unwrap();
+        std::fs::write(
+            root.join("app/Cargo.toml"),
+            "[package]\nname = \"a\"\n\n[dependencies]\nserde = { version = \"1\", features = [\"derive\"] }\nlocal = { path = \"../local\" }\nanyhow = \"1.0.90\"\nshared = { workspace = true }\nhttp.workspace = true\nrng = { package = \"rand\", version = \"0.7\" }\n\n[dev-dependencies]\ninsta = \"1\"\n\n[target.'cfg(unix)'.dependencies]\nlibc = \"0.2\"\n",
+        )
+        .unwrap();
+        std::fs::write(root.join("app/src/lib.rs"), "").unwrap();
         let p = &cargo::packages(&root)[0];
         let d = dependencies(&root, p);
-        let seen: Vec<(&str, &str, &str, bool)> = d
+        let seen: Vec<(&str, &str, &str, &str, bool)> = d
             .iter()
-            .map(|d| (d.name.as_str(), d.wanted.as_str(), d.kind, d.registry))
+            .map(|d| (d.name.as_str(), d.krate.as_str(), d.wanted.as_str(), d.kind, d.registry))
             .collect();
         assert_eq!(
             seen,
             [
-                ("anyhow", "1.0.90", "", true),
-                ("local", "path ../local", "", false),
-                ("serde", "1", "", true),
-                ("shared", "workspace", "", false),
-                ("insta", "1", "dev", true),
+                ("anyhow", "anyhow", "1.0.90", "", true),
+                ("http", "ureq", "0.4 (workspace)", "", true),
+                ("local", "local", "path ../local", "", false),
+                ("rng", "rand", "0.7", "", true),
+                ("serde", "serde", "1", "", true),
+                ("shared", "shared", "2.1 (workspace)", "", true),
+                ("libc", "libc", "0.2", "", true),
+                ("insta", "insta", "1", "dev", true),
             ]
         );
         std::fs::remove_dir_all(&root).ok();

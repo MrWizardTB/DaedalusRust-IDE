@@ -23,10 +23,10 @@ yet, is in [docs/scope.md](docs/scope.md); what is new in [docs/changes.md](docs
   command-line tool (clap), a web server (Axum on Tokio) and a workspace.
 - TOML, JSON, Markdown, YAML and shell are coloured too, and `Cargo.toml` has its icon.
 - **Git**, local history, TODO list, Markdown preview, terminal, search everywhere
-  (Shift Shift), databases, Daedalus AI, dark and light. The shortcuts are IntelliJ IDEA's.
+  (Shift Shift), Daedalus AI, dark and light. The shortcuts are IntelliJ IDEA's.
 
 Nothing of a project runs before you say that you trust it. The IDE has no telemetry. It
-reaches the network only for what you ask (Cargo, Git, a database, your own programs), and
+reaches the network only for what you ask (Cargo, Git, your own programs), and
 for one thing more: to show newer versions of dependencies, it reads crates.io's index for
 the names of the crates in `Cargo.toml`, as Cargo itself does. Only those names are sent.
 
@@ -43,8 +43,7 @@ the names of the crates in `Cargo.toml`, as Cargo itself does. Only those names 
     scripts/cargo-safe build --release && packaging/linux
 
 The [Daedalus Platform](https://github.com/MrWizardTB/DaedalusPlatform) has to be cloned
-beside it, as `../DaedalusPlatform`, and Daedalus Web as `../DaedalusWeb` (the Database
-plugin comes from there). Build from inside this folder: `.cargo/config.toml` puts the
+beside it, as `../DaedalusPlatform`. Build from inside this folder: `.cargo/config.toml` puts the
 build in `../.build`, which the editions share. All checks: `../DaedalusPlatform/scripts/check`.
 
 The package is for 64-bit Linux with glibc 2.39 or newer (Ubuntu 24.04, Debian 13, Fedora 40

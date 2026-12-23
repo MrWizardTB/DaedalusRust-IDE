@@ -241,6 +241,11 @@ fn gdb() -> Command {
         "set debuginfod enabled off",
         "-iex",
         "set pagination off",
+        // The program starts by itself, not through $SHELL: a shell that is missing,
+        // slow or says things at start would keep it from starting. Its arguments are
+        // given as they are, with nothing expanded.
+        "-iex",
+        "set startup-with-shell off",
     ]);
     c
 }

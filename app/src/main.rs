@@ -25,11 +25,7 @@ fn main() {
         accent: Color32::from_rgb(0x5b, 0x7b, 0xff),
         tile: include_bytes!("../../brand/rust.svg"),
         tile_small: include_bytes!("../../brand/rust-small.svg"),
-        plugins: vec![
-            Box::new(daedalus_plugin_rust::Rust),
-            Box::new(daedalus_plugin_database::Database),
-            Box::new(daedalus_ai::DaedalusAi),
-        ],
+        plugins: vec![Box::new(daedalus_plugin_rust::Rust), Box::new(daedalus_ai::DaedalusAi)],
     };
     if let Err(e) = daedalus_ui::launch(product) {
         eprintln!("Daedalus Rust did not start: {e}");

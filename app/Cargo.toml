@@ -8,7 +8,6 @@ description = "Daedalus Rust: an IDE for Rust"
 
 [dependencies]
 daedalus-ai.workspace = true
-daedalus-plugin-database.workspace = true
 daedalus-plugin-rust.workspace = true
 daedalus-ui.workspace = true
 

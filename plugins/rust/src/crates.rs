@@ -126,7 +126,7 @@ pub fn check(ide: &mut Ide) {
         .iter()
         .flat_map(|pk| window::dependencies(&p.root, pk))
         .filter(|d| d.registry)
-        .map(|d| d.name)
+        .map(|d| d.krate)
         .collect();
     names.sort();
     names.dedup();
