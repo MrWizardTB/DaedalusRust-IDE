@@ -307,6 +307,8 @@ impl RunType for Tests {
             dir: c.dir.clone(),
             env: c.env.clone(),
             found: false,
+            // The rest as the configuration has it: its options, variables and file of them.
+            ..c.clone()
         })
     }
 
