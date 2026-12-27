@@ -1,4 +1,4 @@
-# Daedalus Rust 1.0.0
+# Daedalus Rust 1.0.1
 
 An IDE for Rust, on the [Daedalus Platform](https://github.com/MrWizardTB/DaedalusPlatform).
 Free and open source, under the [MIT licence](LICENSE). What is supported, and what is not
