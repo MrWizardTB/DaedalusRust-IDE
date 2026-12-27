@@ -19,8 +19,8 @@ cp packaging/rust-analyzer/LICENSE-MIT "$app/licenses/rust-analyzer-MIT.txt"
 cp packaging/rust-analyzer/LICENSE-APACHE "$app/licenses/rust-analyzer-Apache-2.0.txt"
 cp LICENSE "$app/licenses/daedalus-rust.txt"
 packaging/licenses "$app/licenses/others.txt"
-cp ../DaedalusPlatform/assets/fonts/*.txt "$app/licenses/"
-cp ../DaedalusPlatform/crates/daedalus-ai/NOTICE.txt "$app/licenses/daedalus-ai.txt"
+cp core/assets/fonts/*.txt "$app/licenses/"
+cp core/crates/daedalus-ai/NOTICE.txt "$app/licenses/daedalus-ai.txt"
 cat >"$app/lib/bundled.toml" <<T
 # What comes with the IDE. It looks for this file to find the folder.
 rust-analyzer = "$(. packaging/rust-analyzer/rust-analyzer && echo "$version")"

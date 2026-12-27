@@ -42,9 +42,9 @@ the names of the crates in `Cargo.toml`, as Cargo itself does. Only those names 
     DAEDALUS_BUNDLED=$PWD/../.build/lib scripts/cargo-safe run -- FOLDER
     scripts/cargo-safe build --release && packaging/linux
 
-The [Daedalus Platform](https://github.com/MrWizardTB/DaedalusPlatform) has to be cloned
-beside it, as `../DaedalusPlatform`. Build from inside this folder: `.cargo/config.toml` puts the
-build in `../.build`, which the editions share. All checks: `../DaedalusPlatform/scripts/check`.
+This repository holds all the IDE's source code: `core/` contains the Daedalus core, so one clone
+builds the whole IDE. Build from inside this folder: `.cargo/config.toml` puts the build in
+`../.build`, which the editions share. Tests: `scripts/cargo-safe test --workspace`.
 
 The package is for 64-bit Linux with glibc 2.39 or newer (Ubuntu 24.04, Debian 13, Fedora 40
 and later). Packing needs `objdump` (binutils).
@@ -54,4 +54,6 @@ and later). Packing needs `objdump` (binutils).
 | `app` | `main.rs`: the name, the logo and the list of plugins; the debugger's test |
 | `plugins/rust` | Languages, rust-analyzer, Cargo, running, tests, the debugger, new projects |
 | `packaging` | The Linux packages, and the exact versions of rust-analyzer and llama.cpp |
+| `core/crates` | The Daedalus core: text, platform, UI and AI. Copied from [Daedalus Platform](https://github.com/MrWizardTB/DaedalusPlatform), branch `fast-v1`, commit 3d327ca |
+| `core/assets` | The core's icons, fonts, themes and brand |
 | `brand` | Logo and tiles (from the Daedalus Studio brand) |
