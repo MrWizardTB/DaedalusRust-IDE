@@ -6,6 +6,7 @@
 # Rust itself (rustc, Cargo) is not brought: rustup.rs installs it, and keeps it new.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+mkdir -p ../.build
 build=$(cd ../.build && pwd)
 mkdir -p "$build/lib"
 
